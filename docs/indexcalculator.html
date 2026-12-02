@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Многофункциональный калькулятор</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #1e1e2e;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        margin: 0;
+    }
+    .calc {
+        background: #2b2b3d;
+        padding: 20px;
+        border-radius: 16px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+        width: 340px;
+    }
+    .screen {
+        background: #111;
+        color: #eaffea;
+        font-family: Consolas, monospace;
+        font-size: 1.4em;
+        text-align: right;
+        padding: 14px;
+        border-radius: 10px;
+        margin-bottom: 8px;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+    .result {
+        color: #7dd97d;
+        font-size: 1.1em;
+        min-height: 1.4em;
+    }
+    .error { color: #ff7d7d; }
+    .keys {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+    }
+    button {
+        padding: 14px 0;
+        font-size: 1.05em;
+        border: none;
+        border-radius: 10px;
+        cursor: pointer;
+        background: #3d3d55;
+        color: #fff;
+        transition: background 0.15s;
+    }
+    button:hover { background: #4d4d6a; }
+    .fn   { background: #35404f; color: #9fd0ff; font-size: 0.95em; }
+    .op   { background: #4a3d55; color: #ffb3e6; }
+    .eq   { background: #2f6f4f; color: #eaffea; }
+    .clr  { background: #6f3a3a; color: #ffd9d9; }
+    .eq:hover  { background: #3d8a63; }
+    .clr:hover { background: #8a4a4a; }
+    .span2 { grid-column: span 2; }
+</style>
+</head>
+<body>
+
+<div class="calc">
+    <div class="screen" id="expr">&nbsp;</div>
+    <div class="screen result" id="result">&nbsp;</div>
+    <div class="keys">
+        <button class="clr" onclick="clearAll()">C</button>
+        <button onclick="backspace()">⌫</button>
+        <button class="fn" onclick="add('(')">(</button>
+        <button class="fn" onclick="add(')')">)</button>
+
+        <button class="fn" onclick="add('sqrt(')">√</button>
+        <button class="fn" onclick="add('^')">^</button>
+        <button class="fn" onclick="add('!')">!</button>
+        <button class="op" onclick="add('% ')">%</button>
+
+        <button class="fn" onclick="add('sin(')">sin</button>
+        <button class="fn" onclick="add('cos(')">cos</button>
+        <button class="fn" onclick="add('tan(')">tan</button>
+        <button class="fn" onclick="add('ln(')">ln</button>
+
+        <button class="fn" onclick="add('log(')">log</button>
+        <button class="fn" onclick="add('pi')">π</button>
+        <button class="fn" onclick="add('e')">e</button>
+        <button class="op" onclick="add('/')">÷</button>
+
+        <button onclick="add('7')">7</button>
+        <button onclick="add('8')">8</button>
+        <button onclick="add('9')">9</button>
+        <button class="op" onclick="add('*')">×</button>
+
+        <button onclick="add('4')">4</button>
+        <button onclick="add('5')">5</button>
+        <button onclick="add('6')">6</button>
+        <button class="op" onclick="add('-')">−</button>
+
+        <button onclick="add('1')">1</button>
+        <button onclick="add('2')">2</button>
+        <button onclick="add('3')">3</button>
+        <button class="op" onclick="add('+')">+</button>
+
+        <button onclick="add('0')">0</button>
+        <button onclick="add(',')">,</button>
+        <button class="eq span2" onclick="doCalc()">=</button>
+    </div>
+</div>
+
+<script>
+"use strict";
+
+const exprEl = document.getElementById("expr");
+const resEl  = document.getElementById("result");
+let expr = "";
+
+function add(text) {
+    expr += text;
+    exprEl.textContent = expr;
+    resEl.textContent = "\u00A0";
+    resEl.classList.remove("error");
+}
+
+function clearAll() {
+    expr = "";
+    exprEl.textContent = "\u00A0";
+    resEl.textContent = "\u00A0";
+    resEl.classList.remove("error");
+}
+
+function backspace() {
+    expr = expr.slice(0, -1);
+    exprEl.textContent = expr || "\u00A0";
+}
+
+function showError(msg) {
+    resEl.textContent = msg;
+    resEl.classList.add("error");
+}
+
+/* ---------- Токенизация и парсер (перенос calculator_codes.py) ---------- */
+
+const CONSTANTS = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
+
+const FUNCTIONS = {
+    sqrt: { f: Math.sqrt,  domain: x => x >= 0 },
+    abs:  { f: Math.abs,   domain: () => true },
+    sin:  { f: Math.sin,   domain: () => true },
+    cos:  { f: Math.cos,   domain: () => true },
+    tan:  { f: Math.tan,   domain: () => true },
+    asin: { f: Math.asin,  domain: x => x >= -1 && x <= 1 },
+    acos: { f: Math.acos,  domain: x => x >= -1 && x <= 1 },
+    atan: { f: Math.atan,  domain: () => true },
+    ln:   { f: Math.log,   domain: x => x > 0 },
+    log:  { f: Math.log10, domain: x => x > 0 },
+    log2: { f: Math.log2,  domain: x => x > 0 },
+    exp:  { f: Math.exp,   domain: () => true },
+    fact: { f: factorial,  domain: x => Number.isInteger(x) && x >= 0 },
+};
+
+function factorial(x) {
+    let r = 1;
+    for (let i = 2; i <= x; i++) r *= i;
+    return r;
+}
+
+function tokenize(src) {
+    const tokens = [];
+    let i = 0;
+    while (i < src.length) {
+        const ch = src[i];
+        if (/\s/.test(ch)) { i++; continue; }
+        if (/[0-9.]/.test(ch)) {
+            let j = i;
+            while (j < src.length && /[0-9.,]/.test(src[j])) j++;
+            const num = src.slice(i, j).replace(",", ".");
+            if ((num.match(/\./g) || []).length > 1) {
+                throw new Error(`Некорректное число: ${src.slice(i, j)}`);
+            }
+            tokens.push({ t: "num", v: parseFloat(num) });
+            i = j;
+        } else if (/[a-zA-Z]/.test(ch)) {
+            let j = i;
+            while (j < src.length && /[a-zA-Z]/.test(src[j])) j++;
+            tokens.push({ t: "name", v: src.slice(i, j).toLowerCase() });
+            i = j;
+        } else if ("+-*/^!%(),".includes(ch)) {
+            tokens.push({ t: "op", v: ch });
+            i++;
+        } else {
+            throw new Error(`Неизвестный символ: ${ch}`);
+        }
+    }
+    return tokens;
+}
+
+function parse(tokens) {
+    let pos = 0;
+    const peek = () => tokens[pos] || { t: null, v: null };
+    const next = () => tokens[pos++];
+    const isOp = (v) => { const tok = peek(); return tok.t === "op" && tok.v === v; };
+
+    function expect(v) {
+        const tok = next();
+        if (tok.t !== "op" || tok.v !== v) throw new Error(`Ожидался символ ${v}`);
+    }
+
+    function parseExpr() {
+        let result = parseTerm();
+        while (isOp("+") || isOp("-")) {
+            const op = next().v;
+            const right = parseTerm();
+            result = op === "+" ? result + right : result - right;
+        }
+        return result;
+    }
+
+    function parseTerm() {
+        let result = parseUnary();
+        while (isOp("*") || isOp("/")) {
+            const op = next().v;
+            const right = parseUnary();
+            if (op === "/") {
+                if (right === 0) throw new Error("Деление на ноль");
+                result /= right;
+            } else result *= right;
+        }
+        return result;
+    }
+
+    function parseUnary() {
+        if (isOp("-")) { next(); return -parseUnary(); }
+        if (isOp("+")) { next(); return parseUnary(); }
+        return parsePower();
+    }
+
+    function parsePower() {
+        const base = parsePostfix();
+        if (isOp("^")) {
+            next();
+            return base ** parseUnary();
+        }
+        return base;
+    }
+
+    function parsePostfix() {
+        let value = parsePrimary();
+        while (isOp("!") || isOp("%")) {
+            const op = next().v;
+            value = op === "!" ? factorial(value) : value / 100;
+        }
+        return value;
+    }
+
+    function parsePrimary() {
+        const tok = next();
+        if (tok.t === "num") return tok.v;
+        if (tok.t === "name") {
+            if (isOp("(")) {
+                if (!(tok.v in FUNCTIONS)) throw new Error(`Неизвестная функция: ${tok.v}`);
+                next();
+                const arg = parseExpr();
+                expect(")");
+                const fn = FUNCTIONS[tok.v];
+                if (!fn.domain(arg)) throw new Error(`Функция ${tok.v} не определена для ${arg}`);
+                return fn.f(arg);
+            }
+            if (tok.v in CONSTANTS) return CONSTANTS[tok.v];
+            throw new Error(`Неизвестное имя: ${tok.v}`);
+        }
+        if (tok.t === "op" && tok.v === "(") {
+            const result = parseExpr();
+            expect(")");
+            return result;
+        }
+        throw new Error(`Неожиданный элемент: ${tok.v}`);
+    }
+
+    const result = parseExpr();
+    if (pos < tokens.length) throw new Error("Лишний элемент в конце выражения");
+    return result;
+}
+
+/* ---------- Вычисление и вывод ---------- */
+
+function doCalc() {
+    if (!expr.trim()) return;
+    try {
+        let result = parse(tokenize(expr));
+        if (!isFinite(result)) throw new Error("Результат — комплексное или бесконечное число");
+        result = Number(result.toPrecision(12));   // как round(x, 12) в Python
+        exprEl.textContent = String(result);
+        resEl.textContent = "= " + result.toLocaleString("ru-RU", { maximumFractionDigits: 12 });
+        expr = String(result);   // результат можно продолжать считать
+    } catch (e) {
+        showError("Ошибка: " + e.message);
+    }
+}
+
+/* ---------- Работа с клавиатуры ---------- */
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter")            { doCalc(); e.preventDefault(); }
+    else if (e.key === "Escape")      clearAll();
+    else if (e.key === "Backspace")   { backspace(); e.preventDefault(); }
+    else if (/^[0-9.,+\-*/()!%^]$/.test(e.key)) add(e.key);
+});
+</script>
+
+</body>
+</html>
